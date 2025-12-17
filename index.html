@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8">
+  <title>Prisoner's Dilemma – Eksperiment</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 20px;
+      line-height: 1.5;
+    }
+    h1, h2 {
+      text-align: center;
+    }
+    .card {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .hidden {
+      display: none;
+    }
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 20px;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #aaa;
+      cursor: pointer;
+    }
+    button.primary {
+      font-weight: bold;
+    }
+    input[type="text"] {
+      padding: 8px;
+      font-size: 16px;
+      width: 100%;
+      max-width: 250px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+    .info {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Prisoner's Dilemma</h1>
+
+<!-- 🟦 Uvodni ekran -->
+<div id="screen-intro" class="card">
+  <h2>Dobrodošli</h2>
+  <p>U nastavku ćete igrati igru Prisoner's Dilemma. Molimo unesite <b>ID sudionika</b> (isti koji ste dobili u upitniku).</p>
+  
+  <p><label>ID sudionika:</label><br>
+    <input type="text" id="participantId" placeholder="npr. A1234">
+  </p>
+
+  <div class="buttons">
+    <button id="startBtn" class="primary">Započni igru</button>
+  </div>
+</div>
+
+<!-- 🟦 Glavni ekran igre -->
+<div id="screen-game" class="card hidden">
+  <h2>Runda <span id="roundNumber"></span> / <span id="totalRounds">10</span></h2>
+
+  <p>Odaberite svoju akciju u ovoj rundi:</p>
+
+  <div class="buttons">
+    <button id="cooperateBtn" class="primary">Suradnja</button>
+    <button id="defectBtn">Izdaja</button>
+  </div>
+
+  <p class="info" id="feedback"></p>
+  <p class="info" id="scoreInfo"></p>
+</div>
+
+<!-- 🟦 Završni ekran -->
+<div id="screen-end" class="card hidden">
+  <h2>Hvala na sudjelovanju!</h2>
+  <p id="finalScore"></p>
+  <p>Možete se vratiti na upitnik.</p>
+</div>
+
+<script>
+
+// ⚠️ OVDJE ĆEŠ KASNIJE UNIJETI SVOJ GOOGLE APPS SCRIPT URL
+const SCRIPT_URL = "PASTE_YOUR_SCRIPT_URL_HERE";
+
+const N_ROUNDS = 10;
+
+let pid = "";
+let round = 0;
+let totalScore = 0;
+let trialStartTime = null;
+let lastPlayerChoice = null; 
+let gameData = [];
+
+const intro = document.getElementById("screen-intro");
+const game = document.getElementById("screen-game");
+const end = document.getElementById("screen-end");
+
+const roundSpan = document.getElementById("roundNumber");
+const feedback = document.getElementById("feedback");
+const scoreInfo = document.getElementById("scoreInfo");
+const finalScore = document.getElementById("finalScore");
+
+document.getElementById("startBtn").onclick = () => {
+  pid = document.getElementById("participantId").value.trim();
+  if (!pid) { alert("Molimo unesite ID sudionika."); return; }
+
+  intro.classList.add("hidden");
+  game.classList.remove("hidden");
+  startRound();
+};
+
+function startRound() {
+  round++;
+  if (round > N_ROUNDS) return endGame();
+
+  roundSpan.textContent = round;
+  feedback.textContent = "";
+  scoreInfo.textContent = "Ukupan broj bodova: " + totalScore;
+  trialStartTime = Date.now();
+}
+
+function opponentChoice() {
+  if (round === 1 || !lastPlayerChoice) return "C";   // Tit-for-tat
+  return lastPlayerChoice;
+}
+
+function payoffMatrix(player, opp) {
+  if (player === "C" && opp === "C") return 3;
+  if (player === "C" && opp === "D") return 0;
+  if (player === "D" && opp === "C") return 5;
+  if (player === "D" && opp === "D") return 1;
+  return 0;
+}
+
+document.getElementById("cooperateBtn").onclick = () => choose("C");
+document.getElementById("defectBtn").onclick =     () => choose("D");
+
+function choose(choice) {
+  let rt = Date.now() - trialStartTime;
+  let opp = opponentChoice();
+  let points = payoffMatrix(choice, opp);
+  totalScore += points;
+
+  gameData.push({
+    round: round,
+    player_choice: choice,
+    opponent_choice: opp,
+    payoff: points,
+    cumulative_score: totalScore,
+    rt_ms: rt
+  });
+
+  lastPlayerChoice = choice;
+
+  feedback.textContent = 
+    `Vaš izbor: ${choice === "C" ? "Suradnja" : "Izdaja"}; 
+     Protivnik: ${opp === "C" ? "Suradnja" : "Izdaja"}.
+     Dobivate ${points} bodova.`;
+
+  scoreInfo.textContent = "Ukupan broj bodova: " + totalScore;
+
+  setTimeout(startRound, 1000);
+}
+
+function endGame() {
+  game.classList.add("hidden");
+  end.classList.remove("hidden");
+
+  finalScore.textContent = "Vaš konačan rezultat: " + totalScore;
+
+  sendData();
+}
+
+function sendData() {
+  if (!SCRIPT_URL || SCRIPT_URL.includes("PASTE")) {
+    console.warn("Nema Script URL-a – podaci se ne šalju.");
+    return;
+  }
+
+  let payload = {
+    participant_id: pid,
+    total_score: totalScore,
+    n_rounds: N_ROUNDS,
+    data: gameData
+  };
+
+  fetch(SCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    body: JSON.stringify(payload)
+  });
+}
+
+</script>
+
+</body>
+</html>
